@@ -198,14 +198,14 @@ for port in ports:
     temp_channels[port] = list(set(int(f[6:9]) for f in file_list if f[:5] == 'amp-{}'.format(port)))
 
 channel_map_list = []
-for p in ports:
+for i, p in enumerate(ports):
     for e, eds in enumerate(temp_channels[p]):
         if (p == emg_port[0]) and (eds in emg_channels): 
-            channel_map_list.append(','.join([p, str(e), str(eds), 'EMG']))
+            channel_map_list.append(','.join([p, str(i*32+e), str(i*32+eds), 'EMG']))
         else:
-            channel_map_list.append(','.join([p, str(e), str(eds), 'Electrode']))
+            channel_map_list.append(','.join([p, str(i*32+e), str(i*32+eds), f'Electrode{p+1}']))
 
-areas = ['GC' if 'EMG' not in channel else 'Muscle' \
+areas = [f'Region{channel.split(',')[-1][-1]}' if 'EMG' not in channel else 'Muscle' \
          for channel in channel_map_list]
 
 channel_map_dict = {'headstage_port':[], 'amp_ch':[], 'electrode_type':[], 
