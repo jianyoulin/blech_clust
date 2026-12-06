@@ -238,7 +238,7 @@ elif current_os == "Darwin":  # macOS
     # subprocess.run(["open", "-a", "TextEdit", "-W", channel_map_file])
     subprocess.run(["nano", channel_map_file])
 else:  # Linux
-    subprocess.run(["gedit", channel_map_file])
+    subprocess.run(["nano", channel_map_file])
 
 # Python resumes HERE after you close the file
 print("\n--- Channel map file closed! Resuming Python script... ---")
