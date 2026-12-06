@@ -129,6 +129,8 @@ for i in range(len(dig_in_channels)):
 
 	# Make conditional stimulus array for this digital input if lasers were used
 	if laser_nums:
+		laser_on_durations = []
+		laser_onset_lags = []
 		cond_array = np.zeros(len(end_points[dig_in_channel_nums[i]]))
 		laser_start = np.zeros(len(end_points[dig_in_channel_nums[i]]))
 		# Also make an array to note down the firing of the lasers one by one - for experiments where only 1 laser was fired at a time. This has 3 sorts of laser on conditions - each laser on alone, and then both on together
@@ -149,8 +151,100 @@ for i in range(len(dig_in_channels)):
 		# Write the conditional stimulus duration array to the hdf5 file
 		laser_durations = hf5.create_array('/spike_trains/%s' % str.split(dig_in_channels[i], '/')[-1], 'laser_durations', cond_array)
 		laser_onset_lag = hf5.create_array('/spike_trains/%s' % str.split(dig_in_channels[i], '/')[-1], 'laser_onset_lag', laser_start)
+		laser_on_durations.append(laser_durations)
+		laser_onset_lags.append(laser_onset_lag)
 		on_laser = hf5.create_array('/spike_trains/%s' % str.split(dig_in_channels[i], '/')[-1], 'on_laser', laser_single)
 		hf5.flush() 
+
+if laser_nums:
+	# fixed laser sampling error if occurred - check if the laser durations and onset latencies are correct, and if not, fix them
+	fix = False
+	laser_on_durations = np.unique(np.concatenate(laser_on_durations))
+	laser_onset_lags = np.unique(np.concatenate(laser_onset_lags))
+	confirm = input("laser_durations: " + str(laser_on_durations) + \
+	                "\nlaser_onset_lags: " + str(laser_onset_lags) + \
+					"\nAre these correct? (y/n): 	")
+	if confirm == 'n':
+		fix = True
+	if fix:
+
+		# Ask the user for the correct laser duration and convert to integers
+		num_durations = easygui.multenterbox(msg = "How many laser durations were used in this experiment?", fields = ["Number of Laser durations"])
+		num_durations = int(num_durations[0])
+
+		durations = easygui.multenterbox(msg = "What are the laser durations used in this experiment (control duration [i.e., 0 ms] added automatically)?", fields = ["Duration{}".format(num + 1) for num in range(num_durations)])
+		for i in range(len(durations)):
+			durations[i] = int(durations[i])
+		durations.append(0)
+
+		# Ask for the correct laser onset latencies
+		num_latencies = easygui.multenterbox(msg = "How many latencies were used in this experiment?", fields = ["Number of Laser onset latencies"])
+		num_latencies = int(num_latencies[0])
+
+		latencies = easygui.multenterbox(msg = "What are the latencies of laser onset used for this experiment?", fields = ["Latency{}".format(num + 1) for num in range(num_latencies)])
+		for i in range(len(latencies)):
+			latencies[i] = int(latencies[i])
+		latencies.append(0)
+
+		trains_dig_in = hf5.list_nodes('/spike_trains')
+
+		# Checking the laser-duration array to find sampling errors and correct them
+		for dig_in in range(len(trains_dig_in)):
+			for duration in range(len(trains_dig_in[dig_in].laser_durations)):
+				if trains_dig_in[dig_in].laser_durations[duration] not in durations:
+					diff = np.absolute(np.array(durations) - trains_dig_in[dig_in].laser_durations[duration])
+					trains_dig_in[dig_in].laser_durations[duration] = durations[np.argmin(diff)]
+		hf5.flush()
+
+		# Checking the laser onset latency array to find sampling errors and correct them
+		for dig_in in range(len(trains_dig_in)):
+			for latency in range(len(trains_dig_in[dig_in].laser_onset_lag)):
+				if trains_dig_in[dig_in].laser_onset_lag[latency] not in latencies:
+					diff = np.absolute(np.array(latencies) - trains_dig_in[dig_in].laser_onset_lag[latency])
+					trains_dig_in[dig_in].laser_onset_lag[latency] = latencies[np.argmin(diff)]
+		hf5.flush()
+
+# construct and save trial types in hdf5 file
+trains_dig_in = hf5.list_nodes('/spike_trains')
+num_trials = trains_dig_in[0].spike_array.shape[0]
+num_tastes = len(trains_dig_in)
+laser = np.empty(shape = (num_tastes*num_trials, 2), dtype = float)
+
+# Now fill in the responses and laser (duration,lag) tuples
+for k in range(num_tastes):
+    # If the lasers were used, get the appropriate durations and lags. Else assign zeros to both
+    try:
+        laser[num_trials*k:num_trials*(k+1)] = np.vstack((trains_dig_in[k].laser_durations[:], trains_dig_in[k].laser_onset_lag[:])).T
+    except:
+        laser[num_trials*k:num_trials*(k+1)] = np.zeros((num_trials, 2))
+
+# Create an ancillary_analysis group in the hdf5 file, and write these arrays to that group
+
+try:
+    hf5.remove_node('/ancillary_analysis/trials', recursive = True)
+    hf5.remove_node('/ancillary_analysis/laser_combination_d_l', recursive = True)
+except:
+	pass
+
+# First pull out the unique laser(duration,lag) combinations - these are the same irrespective of the unit and time
+unique_lasers = np.vstack({tuple(row) for row in laser[:, :]})
+unique_lasers = unique_lasers[unique_lasers[:, 0].argsort(), :]
+unique_lasers = unique_lasers[unique_lasers[:, 1].argsort(), :]
+# Now get the sets of trials with these unique duration and lag combinations
+trials = []
+for i in range(len(unique_lasers)):
+	this_trials = [j for j in range(laser.shape[0]) if np.array_equal(laser[j, :], unique_lasers[i, :])]
+	trials.append(this_trials)
+trials = np.array(trials)
+
+# Save the trials and unique laser combos to the hdf5 file as well
+try:
+     hf5.create_node('/ancillary_analysis/')
+except:
+     pass
+hf5.create_array('/ancillary_analysis', 'trials', trials)
+hf5.create_array('/ancillary_analysis', 'laser_combination_d_l', unique_lasers)
+hf5.flush()
 
 hf5.close()
 						
