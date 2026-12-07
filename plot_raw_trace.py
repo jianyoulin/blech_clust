@@ -37,6 +37,7 @@ os.chdir(dir_name)
 # list all files in the directory
 file_list = os.listdir('./')
 amp_chs = [f for f in file_list if f.startswith('amp')]
+amp_chs.sort()
 
 # # Create hdf5 file, and make groups for raw data, raw emgs, digital outputs and digital inputs, and close
 # hf5 = tables.open_file(Path(dir_name).name +'.h5', 'w', title = Path(dir_name).name)
@@ -108,6 +109,7 @@ fig, axes = plt.subplots(math.ceil(total_chs/6), 6, sharey=True,
 axes = np.ravel(axes)
 for ch_i, amp_f in enumerate(amp_chs):
     print(f'Channels {amp_f} of {total_chs}')
+    ch = amp_f[4:9]
     # raw_el = np.fromfile('amp-' + port + '-%03d'%channel + '.dat', dtype = np.dtype('int16'))
     raw_el = np.fromfile(amp_f, dtype = np.dtype('int16'))
 
@@ -152,7 +154,7 @@ for ch_i, amp_f in enumerate(amp_chs):
                                                     np.max(np.mean(test_el, axis = 1))), 
             'k-', linewidth = 4.0)
     # Place text in the top right corner
-    axes[ch_i].text(0.98, 0.98, amp_f, #f'Ch {ch}',
+    axes[ch_i].text(0.98, 0.98, ch, #f'Ch {ch}',
             horizontalalignment='right',
             verticalalignment='top',
             transform=axes[ch_i].transAxes, fontsize=10)
