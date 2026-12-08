@@ -18,12 +18,16 @@ def create_hdf_arrays(file_name, ports, dig_in, e_channels, emg_port, emg_channe
         dig_inputs = hf5.create_earray('/digital_in', 'dig_in_%i' % i, atom, (0,))
 
     # Create arrays for neural electrodes, and make directories to store stuff coming out from blech_process
-    for i in electrodes: #range(n_electrodes - len(emg_channels)):
-        el = hf5.create_earray('/raw', 'electrode%i' % i, atom, (0,))
+    for p, port in enumerate(ports):
+        for e in e_channels[port]:
+            el = hf5.create_earray('/raw', f'electrode{e+p*32}', atom, (0,))
+
+    # for i in electrodes: #range(n_electrodes - len(emg_channels)):
+    #     el = hf5.create_earray('/raw', 'electrode%i' % i, atom, (0,))
         
     # Create arrays for EMG electrodes
     for i in range(len(emg_channels)):
-        el = hf5.create_earray('/raw_emg', 'emg%i' % i, atom, (0,))
+        el = hf5.create_earray('/raw_emg', f'emg{i}', atom, (0,))
 
     # Close the hdf5 file 
     hf5.close() 
@@ -40,10 +44,10 @@ def read_files(hdf5_name, ports, dig_in, e_channels, emg_port, emg_channels):
     # Read data from amplifier channels
     emg_counter = 0
     el_counter = 0
-    for port in ports:
+    for p, port in enumerate(ports):
         for channel in e_channels[port]: 
             data = np.fromfile('amp-' + port + '-%03d'%channel + '.dat', dtype = np.dtype('int16'))
-            exec("hf5.root.raw.electrode%i.append(data[:])" % channel)
+            exec("hf5.root.raw.electrode%i.append(data[:])" % (channel + p * 32))
 
         if port in emg_port:
             for i, channel in enumerate(emg_channels): 
