@@ -39,6 +39,8 @@ try:
 except:
     dir_name = easygui.diropenbox('Select the dir path where data are saved')
 
+# dir_name = '/media/jianyoulin/JY_Ephys/datasets_sorting_testing/NM43_2500ms_160515_104159/'
+
 # Get the type of data files (.rhd or .dat)
 # file_type = easygui.multchoicebox(msg = 'What type of files am I dealing with?', 
 #                                   choices = ('one file per channel', '.dat', '.rhd'))
@@ -98,9 +100,9 @@ else:
 
 # Get the electrode channels on each port
 e_channels = {}
-for port in ports:
+for p, port in enumerate(ports):
     e_channels[port] = list(set(int(f[6:9]) for f in file_list if f[:5] == 'amp-{}'.format(port)))
-all_channels = np.concatenate(tuple(e_channels[k] for k in e_channels.keys()))
+all_channels = np.concatenate(tuple(e_channels[k] for k in e_channels.keys())) # amp_ch numbers
 
 # show Raw recording signals
 try:
@@ -113,7 +115,7 @@ except FileNotFoundError:
 # If only one amplifier port was used in the experiment, that's the emg_port. Else ask the user to specify
 emg_port = ''
 if len(ports) == 1:
-    emg_port = list(ports[0])
+    emg_port = list(ports[0]) # ['A']
 else:
     emg_port = easygui.multchoicebox(msg = """Which amplifier port were the EMG electrodes hooked up to? 
                                               Just choose any amplifier port 
@@ -121,7 +123,7 @@ else:
                                      choices = tuple(ports))
 # Now get the emg channel numbers, and convert them to integers
 emg_channels = easygui.multchoicebox(msg = 'Choose the channel numbers for the EMG electrodes. Click clear all and ok if you did not use an EMG electrode', 
-                                     choices = all_channels) #tuple([i for i in range(len(e_channels[emg_port[0]]))]))
+                                     choices = e_channels[emg_port[0]]) #tuple([i for i in range(len(e_channels[emg_port[0]]))]))
 if emg_channels:
     for i in range(len(emg_channels)):
         emg_channels[i] = int(emg_channels[i])
@@ -129,7 +131,7 @@ if emg_channels:
 if emg_channels is None:
     emg_channels = []
 emg_channels.sort()
-print('EMG channels', emg_channels)
+print('EMG channels', emg_channels) # emg_channels [8, 9]
 
 # assuming EMG channels from the same headstage
 # adjusting e_channels by removing emg channels
@@ -201,28 +203,33 @@ channel_map_list = []
 for i, p in enumerate(ports):
     for e, eds in enumerate(temp_channels[p]):
         if (p == emg_port[0]) and (eds in emg_channels): 
-            channel_map_list.append(','.join([p, str(i*32+e), str(i*32+eds), 'EMG']))
+            channel_map_list.append(','.join([p, str(e), str(i*32+eds), 'EMG']))
         else:
-            channel_map_list.append(','.join([p, str(i*32+e), str(i*32+eds), f'Electrode{p+1}']))
-
+            channel_map_list.append(','.join([p, str(e), str(i*32+eds), f'Electrode{i+1}']))
+print('Channel map list', channel_map_list)
 areas = [f'Region{channel.split(',')[-1][-1]}' if 'EMG' not in channel else 'Muscle' \
          for channel in channel_map_list]
 
 channel_map_dict = {'headstage_port':[], 'amp_ch':[], 'electrode_type':[], 
                     'electrode_num': [], 'area':[]}
-def fill_dict(map, p, e, eds, e_type, area):
+def fill_dict(map, p, amp_num, e_num, e_type, area):
     map['headstage_port'].append(p)
-    map['amp_ch'].append(e)
-    map['electrode_type'].append(e_type)
-    map['electrode_num'].append(eds)
+    map['amp_ch'].append(amp_num)
+    map['electrode_type'].append(e_type[:9])
+    map['electrode_num'].append(e_num)
     map['area'].append(area)
 
-for p in ports:
-    for e, eds in enumerate(temp_channels[p]):
-        if (p == emg_port[0]) and (eds in emg_channels):
-            fill_dict(channel_map_dict, p, e, eds, 'EMG', areas[e])
-        else:
-            fill_dict(channel_map_dict, p, e, eds, 'Electrode', areas[e])
+for row in channel_map_list:
+    p, amp_num, e_num, e_type = row.split(',')
+    region = f'region{e_type[-1]}' if 'EMG' not in e_type else 'Muscle'
+    fill_dict(channel_map_dict, p, int(amp_num), int(e_num), e_type, region)
+
+# for p in ports:
+#     for e, eds in enumerate(temp_channels[p]):
+#         if (p == emg_port[0]) and (eds in emg_channels):
+#             fill_dict(channel_map_dict, p, e, eds, 'EMG', areas[e])
+#         else:
+#             fill_dict(channel_map_dict, p, e, eds, 'Electrode', areas[e])
 channel_map_df = pd.DataFrame(channel_map_dict)
 # save to data dir
 channel_map_df.to_csv(os.path.join(dir_name, 'channel_map.csv'))
@@ -264,7 +271,8 @@ except:
 num_cpu = multiprocessing.cpu_count()//2 # number of cpu cores to be used in clustering
 
 # Then produce the file generating the parallel command
-all_electrodes = np.concatenate(tuple(e_channels[k] for k in e_channels.keys()))
+# all_electrodes = np.concatenate(tuple(e_channels[k] for k in e_channels.keys()))
+all_electrodes =  np.array(channel_map_df.loc[(channel_map_df.electrode_type == 'Electrode'), 'electrode_num'])
 
 if 'win' in sys.platform:
     # make parallel script to clustering waveforms with multiple cores
