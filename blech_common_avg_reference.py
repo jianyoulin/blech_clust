@@ -9,12 +9,21 @@ import os
 import sys
 import easygui
 from tqdm import tqdm
+import subprocess
 
-# Ask for the directory where the hdf5 file sits, and change to that directory
+# get path for blech_clust folder
+blech_clust_dir = os.getcwd()
+# Get name of directory with the data files
 try:
     dir_name = sys.argv[1]
+    if '-f' in dir_name: # == '-f':
+        dir_name = easygui.diropenbox('Select the dir path where data are saved')
 except:
     dir_name = easygui.diropenbox('Select the dir path where data are saved')
+
+testing = False
+if testing:
+    dir_name = '/media/jianyoulin/JY_Ephys/datasets_sorting_testing/NM43_2500ms_160515_104159/'
 
 os.chdir(dir_name)
 
@@ -168,7 +177,7 @@ for electrode in tqdm(raw_electrodes):
     # Get the common average group number that this electrode belongs to
     # We assume that each electrode belongs to only 1 common average reference group - IMPORTANT!
     group = int([i for i in range(num_groups) if electrode_num in CAR_electrodes_csv[i]][0])
-
+    
     # Subtract the common average reference for that group from the voltage data of the electrode
     referenced_data = electrode[:] - common_average_reference[group]
 
@@ -187,8 +196,19 @@ print("Modified electrode arrays written to HDF5 file after subtracting the comm
 # Compress the file to clean up all the deleting and creating of arrays
 print("Compressing the modified HDF5 file to save up on space")
 # Use ptrepack to save a clean and fresh copy of the hdf5 file as tmp.hf5
-os.system("ptrepack --chunkshape=auto --propindexes --complevel=9 --complib=blosc " + hdf5_name + " " +  "tmp.h5")
-
+# os.system("ptrepack --chunkshape=auto --propindexes --complevel=9 --complib=blosc " + hdf5_name + " " +  "tmp.h5")
+subprocess.run(
+    [
+        "ptrepack",
+        "--chunkshape=auto",
+        "--propindexes",
+        "--complevel=9",
+        "--complib=blosc",
+        hdf5_name,
+        "tmp.h5",
+    ],
+    check=True,
+)
 # Delete the old hdf5 file
 os.remove(hdf5_name)
 
